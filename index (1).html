@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Adda — Public Chat</title>
+
+<!-- ===== FIREBASE SDKS ===== -->
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+
+<style>
+  :root {
+    --ink: #1E2B27;
+    --paper: #F6EFE4;
+    --teal: #1B4B45;
+    --teal-deep: #0F332E;
+    --mustard: #E3A93A;
+    --coral: #D9634A;
+    --line: rgba(30,43,39,0.12);
+    --bubble-mine: #1B4B45;
+    --bubble-theirs: #EFE6D4;
+    --font-display: 'Poppins', 'Segoe UI', sans-serif;
+    --font-body: 'Segoe UI', system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: var(--font-body);
+    background: var(--paper);
+    color: var(--ink);
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  @font-face {
+    font-family: 'Poppins';
+    src: local('Poppins');
+  }
+
+  /* ===== SCREEN SWITCHING ===== */
+  .screen {
+    display: none;
+    height: 100vh;
+    width: 100%;
+  }
+  .screen.active {
+    display: flex;
+  }
+
+  /* ===== NAME ENTRY SCREEN ===== */
+  #nameScreen {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(circle at 15% 20%, rgba(227,169,58,0.25), transparent 45%),
+      radial-gradient(circle at 85% 80%, rgba(217,99,74,0.2), transparent 45%),
+      var(--teal-deep);
+    color: var(--paper);
+    padding: 24px;
+    text-align: center;
+  }
+
+  .brand-mark {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 15vw;
+    max-font-size: 96px;
+    line-height: 0.85;
+    letter-spacing: -0.02em;
+    color: var(--paper);
+    margin: 0;
+  }
+  @media (min-width: 600px) { .brand-mark { font-size: 72px; } }
+
+  .brand-sub {
+    font-size: 15px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--mustard);
+    margin-top: 6px;
+    font-weight: 600;
+  }
+
+  .tagline {
+    max-width: 340px;
+    margin: 22px 0 36px;
+    font-size: 15px;
+    line-height: 1.6;
+    color: rgba(246,239,228,0.75);
+  }
+
+  .name-form {
+    width: 100%;
+    max-width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  #nameInput {
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: 2px solid rgba(246,239,228,0.18);
+    background: rgba(246,239,228,0.06);
+    color: var(--paper);
+    font-size: 16px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  #nameInput::placeholder { color: rgba(246,239,228,0.45); }
+  #nameInput:focus { border-color: var(--mustard); }
+
+  .join-btn {
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: none;
+    background: var(--mustard);
+    color: var(--teal-deep);
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .join-btn:hover { background: #EEBB56; transform: translateY(-1px); }
+  .join-btn:active { transform: translateY(0); }
+
+  .name-error {
+    color: var(--coral);
+    font-size: 13px;
+    min-height: 18px;
+    font-weight: 600;
+  }
+
+  /* ===== CHAT SCREEN ===== */
+  #chatScreen {
+    flex-direction: column;
+    width: 100%;
+    height: 100vh;
+  }
+
+  .chat-header {
+    background: var(--teal);
+    color: var(--paper);
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 1px 0 rgba(0,0,0,0.1);
+    flex-shrink: 0;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .header-title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 19px;
+    letter-spacing: -0.01em;
+  }
+
+  .live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #6FCF97;
+    box-shadow: 0 0 0 3px rgba(111,207,151,0.25);
+  }
+
+  .me-chip {
+    background: rgba(246,239,228,0.12);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .messages-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--paper);
+  }
+
+  .empty-state {
+    margin: auto;
+    text-align: center;
+    color: rgba(30,43,39,0.45);
+    font-size: 14px;
+    max-width: 240px;
+  }
+
+  .msg-row {
+    display: flex;
+    flex-direction: column;
+    max-width: 78%;
+  }
+  .msg-row.mine { align-self: flex-end; align-items: flex-end; }
+  .msg-row.theirs { align-self: flex-start; align-items: flex-start; }
+
+  .msg-author {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--coral);
+    margin: 0 4px 3px;
+  }
+
+  .msg-bubble {
+    padding: 10px 14px;
+    border-radius: 16px;
+    font-size: 14.5px;
+    line-height: 1.45;
+    word-wrap: break-word;
+    white-space: pre-wrap;
+  }
+  .msg-row.mine .msg-bubble {
+    background: var(--bubble-mine);
+    color: var(--paper);
+    border-bottom-right-radius: 4px;
+  }
+  .msg-row.theirs .msg-bubble {
+    background: var(--bubble-theirs);
+    color: var(--ink);
+    border-bottom-left-radius: 4px;
+  }
+
+  .composer {
+    display: flex;
+    gap: 10px;
+    padding: 14px 16px;
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    flex-shrink: 0;
+  }
+
+  #messageInput {
+    flex: 1;
+    padding: 13px 16px;
+    border-radius: 999px;
+    border: 1.5px solid var(--line);
+    font-size: 15px;
+    outline: none;
+    background: white;
+  }
+  #messageInput:focus { border-color: var(--teal); }
+
+  .send-btn {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: none;
+    background: var(--coral);
+    color: white;
+    font-size: 18px;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s;
+  }
+  .send-btn:hover { background: #C8543C; }
+</style>
+</head>
+<body>
+
+<!-- ===== NAME ENTRY SCREEN ===== -->
+<div id="nameScreen" class="screen active">
+  <p class="brand-mark">अड्डा</p>
+  <p class="brand-sub">Adda · Public Chat</p>
+  <p class="tagline">Ek public room jahan koi bhi aake apne naam se baat kar sakta hai. Naam daalo, adda shuru karo.</p>
+  <div class="name-form">
+    <input type="text" id="nameInput" placeholder="Tumhara naam..." maxlength="20" autocomplete="off">
+    <div class="name-error" id="nameError"></div>
+    <button class="join-btn" id="joinBtn">Adda Join Karo →</button>
+  </div>
+</div>
+
+<!-- ===== CHAT SCREEN ===== -->
+<div id="chatScreen" class="screen">
+  <div class="chat-header">
+    <div class="header-left">
+      <span class="live-dot"></span>
+      <span class="header-title">Adda</span>
+    </div>
+    <div class="me-chip">👤 <span id="myNameLabel"></span></div>
+  </div>
+
+  <div class="messages-area" id="messagesArea">
+    <div class="empty-state" id="emptyState">Abhi yahan sannata hai. Pehla message tum bhejo!</div>
+  </div>
+
+  <div class="composer">
+    <input type="text" id="messageInput" placeholder="Kuch likho..." maxlength="500" autocomplete="off">
+    <button class="send-btn" id="sendBtn">➤</button>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  // FIREBASE CONFIG — apna config yahan daalo
+  // (Firebase Console -> Project Settings -> General -> Your apps -> SDK setup)
+  // ============================================================
+  const firebaseConfig = {
+  apiKey: "AIzaSyDyIygegZODeepZz0KfPan15c-bK3Ue6oY",
+  authDomain: "adda-chat-e4b7b.firebaseapp.com",
+  projectId: "adda-chat-e4b7b",
+  storageBucket: "adda-chat-e4b7b.firebasestorage.app",
+  messagingSenderId: "1033991318927",
+  appId: "1:1033991318927:web:1eaa96c8a156a8ec802ffa",
+  measurementId: "G-3NRK9EJY0Z"
+};
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+  const messagesRef = db.collection('public_room_messages');
+
+  // ============================================================
+  // STATE
+  // ============================================================
+  let myName = '';
+  let unsubscribe = null;
+
+  // ============================================================
+  // NAME ENTRY LOGIC
+  // ============================================================
+  const nameScreen = document.getElementById('nameScreen');
+  const chatScreen = document.getElementById('chatScreen');
+  const nameInput = document.getElementById('nameInput');
+  const nameError = document.getElementById('nameError');
+  const joinBtn = document.getElementById('joinBtn');
+  const myNameLabel = document.getElementById('myNameLabel');
+
+  function joinChat() {
+    const name = nameInput.value.trim();
+    if (!name) {
+      nameError.textContent = 'Naam to daalo bhai 🙂';
+      return;
+    }
+    if (name.length > 20) {
+      nameError.textContent = 'Naam thoda chota rakho';
+      return;
+    }
+    myName = name;
+    myNameLabel.textContent = myName;
+    nameScreen.classList.remove('active');
+    chatScreen.classList.add('active');
+    listenForMessages();
+    document.getElementById('messageInput').focus();
+  }
+
+  joinBtn.addEventListener('click', joinChat);
+  nameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') joinChat();
+  });
+
+  // ============================================================
+  // CHAT LOGIC
+  // ============================================================
+  const messagesArea = document.getElementById('messagesArea');
+  const emptyState = document.getElementById('emptyState');
+  const messageInput = document.getElementById('messageInput');
+  const sendBtn = document.getElementById('sendBtn');
+
+  function renderMessage(data) {
+    const row = document.createElement('div');
+    row.className = 'msg-row ' + (data.username === myName ? 'mine' : 'theirs');
+
+    if (data.username !== myName) {
+      const author = document.createElement('div');
+      author.className = 'msg-author';
+      author.textContent = data.username;
+      row.appendChild(author);
+    }
+
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    bubble.textContent = data.text;
+    row.appendChild(bubble);
+
+    messagesArea.appendChild(row);
+  }
+
+  function listenForMessages() {
+    unsubscribe = messagesRef
+      .orderBy('createdAt', 'asc')
+      .limitToLast(100)
+      .onSnapshot((snapshot) => {
+        messagesArea.innerHTML = '';
+        if (snapshot.empty) {
+          messagesArea.appendChild(emptyState);
+          return;
+        }
+        snapshot.forEach((doc) => renderMessage(doc.data()));
+        messagesArea.scrollTop = messagesArea.scrollHeight;
+      }, (error) => {
+        console.error('Firestore error:', error);
+      });
+  }
+
+  async function sendMessage() {
+    const text = messageInput.value.trim();
+    if (!text) return;
+    messageInput.value = '';
+    try {
+      await messagesRef.add({
+        text: text,
+        username: myName,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    } catch (err) {
+      console.error('Message send failed:', err);
+    }
+  }
+
+  sendBtn.addEventListener('click', sendMessage);
+  messageInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendMessage();
+  });
+</script>
+
+</body>
+</html>
